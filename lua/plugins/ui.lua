@@ -1,0 +1,9 @@
+return {
+    {
+    "nvim-lualine/lualine.nvim", -- Status bar di bawah
+    dependencies = { "nvim-tree/nvim-web-devicons" },
+    config = function()
+      require("lualine").setup()
+    end,
+}
+}
