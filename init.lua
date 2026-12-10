@@ -84,8 +84,13 @@ I hope you enjoy your Neovim journey,
 P.S. You can delete this when you're done too. It's your config now! :)
 --]]
 
+-- Force LF line endings globally
+vim.opt.fileformat = 'unix'
+-- Ensure Neovim handles existing files intelligently
+vim.opt.fileformats = { 'unix', 'dos' }
+
 -- Force tree-sitter to use clang (or "gcc") instead of cl.exe
-vim.env.CC = "gcc"
+vim.env.CC = 'gcc'
 
 -- Set <space> as the leader key
 -- See `:help mapleader`
@@ -98,11 +103,20 @@ vim.g.have_nerd_font = false
 
 -- [[ Setting options ]]
 --
-vim.o.number = true
-vim.o.tabstop = 3       -- A tab counts for 3 spaces
-vim.o.softtabstop = 3   -- Editing operations treat a tab as 3 spaces
-vim.o.shiftwidth = 3    -- Indentation jumps by 3 spaces
-vim.o.expandtab = true   -- Transform tabs into spaces
+vim.o.tabstop = 2
+vim.o.softtabstop = 2 -- Ensure this is also 2
+vim.o.shiftwidth = 2
+vim.o.expandtab = true
+
+-- Force these settings every time a file is opened
+vim.api.nvim_create_autocmd('BufEnter', {
+  callback = function()
+    vim.opt_local.tabstop = 2
+    vim.opt_local.softtabstop = 2
+    vim.opt_local.shiftwidth = 2
+    vim.opt_local.expandtab = true
+  end,
+})
 --
 -- See `:help vim.o`
 -- NOTE: You can change these options as you wish!
@@ -112,7 +126,7 @@ vim.o.expandtab = true   -- Transform tabs into spaces
 vim.o.number = true
 -- You can also add relative line numbers, to help with jumping.
 --  Experiment for yourself to see if you like it!
--- vim.o.relativenumber = true
+vim.o.relativenumber = true
 
 -- Enable mouse mode, can be useful for resizing splits for example!
 vim.o.mouse = 'a'
@@ -128,6 +142,9 @@ vim.schedule(function() vim.o.clipboard = 'unnamedplus' end)
 
 -- Enable break indent
 vim.o.breakindent = true
+
+vim.opt.autoindent = true -- Copy indent from current line when starting a new one
+vim.opt.smartindent = true -- Do smart auto-indenting when starting a new line
 
 -- Enable undo/redo changes even after closing and reopening a file
 vim.o.undofile = true
@@ -181,9 +198,42 @@ vim.o.confirm = true
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
 
+-- Toggle back and forth between the last two active files
+vim.keymap.set('n', '<BS>', '<c-^>', { desc = 'Switch to last buffer' })
+
 -- Clear highlights on search when pressing <Esc> in normal mode
 --  See `:help hlsearch`
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
+
+vim.keymap.set('n', '<F5>', function()
+  vim.cmd 'w' -- Save current file
+
+  local filepath = vim.fn.expand '%:p'
+  local filedir = vim.fn.expand '%:p:h'
+  local filename = vim.fn.expand '%:t:r'
+  -- Output executable directly in the same folder as the source file:
+  local exe_path = filedir .. '\\' .. filename .. '.exe'
+
+  local compile_cmd = string.format('g++ -std=c++17 -Wall "%s" -o "%s"', filepath, exe_path)
+
+  vim.print('Compiling ' .. filename .. '...')
+
+  vim.fn.jobstart(compile_cmd, {
+    on_exit = function(_, exit_code, _)
+      if exit_code == 0 then
+        vim.print 'Build successful! Opening terminal...'
+        local term_cmd = string.format('start cmd /c "%s && pause"', exe_path)
+        vim.fn.system(term_cmd)
+      else
+        vim.print 'Build failed! Check Quickfix list.'
+        vim.cmd 'copen'
+      end
+    end,
+    on_stderr = function(_, data, _)
+      if data and #data > 1 then vim.fn.setqflist({}, 'r', { title = 'Compiler Errors', lines = data }) end
+    end,
+  })
+end, { desc = '[C++] Build and Run in External Terminal' })
 
 -- Diagnostic Config & Keymaps
 -- See :help vim.diagnostic.Opts
@@ -256,6 +306,47 @@ end
 ---@type vim.Option
 local rtp = vim.opt.rtp
 rtp:prepend(lazypath)
+
+-- blade bapuk
+vim.api.nvim_create_autocmd('BufEnter', {
+  pattern = { '*.php' },
+  callback = function()
+    vim.lsp.start {
+      name = 'emmet_language_server',
+      cmd = { 'emmet-language-server', '--stdio' },
+      root_dir = vim.fn.getcwd(),
+      filetypes = { 'php' },
+      init_options = {
+        includeLanguages = {
+          blade = 'html',
+        },
+      },
+    }
+  end,
+})
+
+vim.api.nvim_create_autocmd('BufEnter', {
+  pattern = { '*.blade.php' },
+  callback = function()
+    vim.lsp.start {
+      name = 'emmet_language_server',
+      cmd = { 'emmet-language-server', '--stdio' },
+      root_dir = vim.fn.getcwd(),
+      filetypes = { 'blade' },
+      init_options = {
+        includeLanguages = {
+          blade = 'html',
+        },
+      },
+    }
+  end,
+})
+
+vim.filetype.add {
+  pattern = {
+    ['.*%.blade%.php'] = 'blade',
+  },
+}
 
 -- [[ Configure and install plugins ]]
 --
@@ -614,11 +705,97 @@ require('lazy').setup({
       --  See `:help lsp-config` for information about keys and how to configure
       ---@type table<string, vim.lsp.Config>
       local servers = {
+        html = { 'prettier' },
         emmet_ls = {},
         vtsls = {},
         tailwindcss = {},
         eslint = {},
-        -- clangd = {},
+        cssls = {},
+        intelephense = {
+          settings = {
+            intelephense = {
+              stubs = {
+                'bcmath',
+                'bz2',
+                'calendar',
+                'Core',
+                'curl',
+                'date',
+                'dba',
+                'dom',
+                'enchant',
+                'fileinfo',
+                'filter',
+                'ftp',
+                'gd',
+                'gettext',
+                'gmp',
+                'hash',
+                'iconv',
+                'imap',
+                'intl',
+                'json',
+                'ldap',
+                'libxml',
+                'mbstring',
+                'mcrypt',
+                'mysql',
+                'mysqli',
+                'password',
+                'pcntl',
+                'pcre',
+                'PDO',
+                'pdo_mysql',
+                'Phar',
+                'readline',
+                'recode',
+                'Reflection',
+                'regex',
+                'session',
+                'SimpleXML',
+                'soap',
+                'sockets',
+                'sodium',
+                'SPL',
+                'standard',
+                'superglobals',
+                'sysvmsg',
+                'sysvsem',
+                'sysvshm',
+                'tidy',
+                'tokenizer',
+                'xml',
+                'xdebug',
+                'xmlreader',
+                'xmlwriter',
+                'yaml',
+                'zip',
+                'zlib',
+                'wordpress',
+                'woocommerce',
+                'laravel',
+              },
+            },
+          },
+        },
+
+        clangd = {
+          -- cmd = {
+          --   'clangd',
+          --   '--background-index',
+          --   '--clang-tidy',
+          --   '--header-insertion=iwyu',
+          --   '--completion-style=detailed',
+          --   '--function-arg-placeholders',
+          --   '--fallback-style=llvm',
+          --   '--query-driver=C:\\Users\\bagasap\\scoop\\apps\\gcc\\current\\bin\\g++.exe',
+          --   '--fallback-style=--target=x86_64-w64-mingw32',
+          --   '--fallback-style=-IC:/Users/bagasap/scoop/apps/gcc/current/include/c++',
+          --   '--fallback-style=-IC:/Users/bagasap/scoop/apps/gcc/current/include/c++/x86_64-w64-mingw32',
+          --   '--fallback-style=-IC:/Users/bagasap/scoop/apps/gcc/current/include/c++/backward',
+          --   '--fallback-style=-IC:/Users/bagasap/scoop/apps/gcc/current/lib/gcc/x86_64-w64-mingw32/13.2.0/include', -- adjust version folder if different
+          -- },
+        },
         -- gopls = {},
         -- pyright = {},
         -- rust_analyzer = {},
@@ -627,7 +804,7 @@ require('lazy').setup({
         --    https://github.com/pmizio/typescript-tools.nvim
         --
         -- But for many setups, the LSP (`ts_ls`) will work just fine
-        ts_ls = {},
+        -- ts_ls = {},
 
         stylua = {}, -- Used to format Lua code
 
@@ -678,7 +855,9 @@ require('lazy').setup({
         -- You can add other tools here that you want Mason to install
       })
 
-      require('mason-tool-installer').setup { ensure_installed = ensure_installed }
+      require('mason-tool-installer').setup {
+        ensure_installed = vim.list_extend(ensure_installed, { 'blade-formatter' }),
+      }
 
       for name, server in pairs(servers) do
         vim.lsp.config(name, server)
@@ -720,12 +899,7 @@ require('lazy').setup({
       },
       -- You can also specify external formatters in here.
       formatters_by_ft = {
-        -- rust = { 'rustfmt' },
-        -- Conform can also run multiple formatters sequentially
-        -- python = { "isort", "black" },
-        --
-        -- You can use 'stop_after_first' to run the first available formatter from the list
-        -- javascript = { "prettierd", "prettier", stop_after_first = true },
+        blade = { 'blade-formatter' },
       },
     },
   },
@@ -747,15 +921,10 @@ require('lazy').setup({
           return 'make install_jsregexp'
         end)(),
         dependencies = {
-          -- `friendly-snippets` contains a variety of premade snippets.
-          --    See the README about individual language/framework/plugin snippets:
-          --    https://github.com/rafamadriz/friendly-snippets
-          -- {
-          --   'rafamadriz/friendly-snippets',
-          --   config = function()
-          --     require('luasnip.loaders.from_vscode').lazy_load()
-          --   end,
-          -- },
+          {
+            'rafamadriz/friendly-snippets',
+            config = function() require('luasnip.loaders.from_vscode').lazy_load() end,
+          },
         },
         opts = {},
       },
@@ -764,6 +933,7 @@ require('lazy').setup({
     ---@type blink.cmp.Config
     opts = {
       keymap = {
+        ['<C-j>'] = { 'show' },
         -- 'default' (recommended) for mappings similar to built-in completions
         --   <c-y> to accept ([y]es) the completion.
         --    This will auto-import if your LSP supports it.
@@ -789,6 +959,7 @@ require('lazy').setup({
 
         -- For more advanced Luasnip keymaps (e.g. selecting choice nodes, expansion) see:
         --    https://github.com/L3MON4D3/LuaSnip?tab=readme-ov-file#keymaps
+        --
       },
 
       appearance = {
@@ -842,6 +1013,9 @@ require('lazy').setup({
       -- Like many other themes, this one has different styles, and you could load
       -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
       vim.cmd.colorscheme 'tokyonight-night'
+
+      vim.api.nvim_set_hl(0, 'Normal', { bg = 'none' })
+      vim.api.nvim_set_hl(0, 'NormalFloat', { bg = 'none' })
     end,
   },
 
@@ -884,15 +1058,17 @@ require('lazy').setup({
       -- Simple and easy statusline.
       --  You could remove this setup call if you don't like it,
       --  and try some other statusline plugin
-      local statusline = require 'mini.statusline'
+      -- local statusline = require("mini.statusline")
       -- set use_icons to true if you have a Nerd Font
-      statusline.setup { use_icons = vim.g.have_nerd_font }
+      -- statusline.setup({ use_icons = vim.g.have_nerd_font })
 
       -- You can configure sections in the statusline by overriding their
       -- default behavior. For example, here we set the section for
       -- cursor location to LINE:COLUMN
       ---@diagnostic disable-next-line: duplicate-set-field
-      statusline.section_location = function() return '%2l:%-2v' end
+      -- statusline.section_location = function()
+      -- 	return "%2l:%-2v"
+      -- end
 
       -- ... and there is more!
       --  Check out: https://github.com/nvim-mini/mini.nvim
@@ -907,7 +1083,20 @@ require('lazy').setup({
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter-intro`
     config = function()
       -- ensure basic parser are installed
-      local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' }
+      local parsers = {
+        'bash',
+        'c',
+        'cpp',
+        'diff',
+        'html',
+        'lua',
+        'luadoc',
+        'markdown',
+        'markdown_inline',
+        'query',
+        'vim',
+        'vimdoc',
+      }
       require('nvim-treesitter').install(parsers)
 
       ---@param buf integer
@@ -966,11 +1155,11 @@ require('lazy').setup({
   --  Uncomment any of the lines below to enable them (you will need to restart nvim).
   --
   -- require 'kickstart.plugins.debug',
-  -- require 'kickstart.plugins.indent_line',
-  -- require 'kickstart.plugins.lint',
-  -- require 'kickstart.plugins.autopairs',
+  require 'kickstart.plugins.indent_line',
+  require 'kickstart.plugins.lint',
+  require 'kickstart.plugins.autopairs',
   -- require 'kickstart.plugins.neo-tree',
-  -- require 'kickstart.plugins.gitsigns', -- adds gitsigns recommended keymaps
+  require 'kickstart.plugins.gitsigns', -- adds gitsigns recommended keymaps
 
   -- NOTE: The import below can automatically add your own plugins, configuration, etc from `lua/custom/plugins/*.lua`
   --    This is the easiest way to modularize your config.
